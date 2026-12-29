@@ -1,1 +1,85 @@
-<!-- Player HTML: horizontal/vertical, ticker, noticias. Cole a versao completa desenvolvida nesta conversa. -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>TV Indoor Ads</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;font-family:Arial,sans-serif;color:#fff}
+#topo{position:fixed;top:0;left:0;right:0;height:64px;background:#111827;display:flex;align-items:center;justify-content:space-between;padding:0 28px;z-index:10}
+#empresa{font-size:28px;font-weight:bold}
+#relogio{font-size:30px;font-weight:bold;text-align:right}
+#cidade{font-size:15px;opacity:.8;text-align:right}
+#palco{position:fixed;top:64px;bottom:52px;left:0;right:0;display:flex;align-items:center;justify-content:center;background:#000}
+video,img{width:100%;height:100%;object-fit:contain;background:#000}
+#ticker{position:fixed;bottom:0;left:0;right:0;height:52px;background:#b91c1c;display:flex;align-items:center;overflow:hidden;z-index:10}
+#ticker-label{background:#7f1d1d;height:100%;display:flex;align-items:center;padding:0 18px;font-weight:bold;font-size:20px;white-space:nowrap}
+#ticker-texto{white-space:nowrap;font-size:22px;padding-left:100%;animation:rolar 45s linear infinite}
+@keyframes rolar{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+#bloco-noticias{display:none;position:fixed;left:0;right:0;bottom:52px;height:288px;background:#0f172a;padding:18px 24px;overflow:hidden;z-index:9}
+#bloco-noticias h3{font-size:22px;color:#f87171;margin-bottom:12px;letter-spacing:1px}
+#bloco-noticias .item{font-size:25px;line-height:1.3;margin-bottom:12px;border-left:6px solid #dc2626;padding-left:14px}
+body.vertical #topo{height:110px;flex-direction:column;justify-content:center;gap:4px;text-align:center}
+body.vertical #empresa{font-size:34px}
+body.vertical #relogio{font-size:36px;text-align:center}
+body.vertical #cidade{text-align:center}
+body.vertical #palco{top:110px;bottom:340px}
+body.vertical #bloco-noticias{display:block}
+.noticias{width:92%;max-width:1500px}
+.noticias h1{font-size:54px;margin-bottom:8px}
+.noticias .fonte{font-size:24px;opacity:.85;margin-bottom:34px;text-transform:uppercase}
+.manchete{background:#111827;border-left:10px solid #dc2626;padding:24px 28px;margin-bottom:20px;border-radius:10px}
+.manchete h2{font-size:38px;line-height:1.2;margin-bottom:10px}
+.manchete p{font-size:24px;line-height:1.35;opacity:.9}
+body.vertical .noticias h1{font-size:44px}
+body.vertical .manchete h2{font-size:34px}
+body.vertical .manchete p{font-size:23px}
+.clima{text-align:center}
+.clima .hora{font-size:16vw;font-weight:bold;line-height:1}
+.clima .data{font-size:3.5vw;text-transform:capitalize}
+</style>
+</head>
+<body>
+<div id="topo"><div id="empresa">TV Indoor Ads</div><div><div id="relogio">--:--</div><div id="cidade"></div></div></div>
+<div id="palco"></div>
+<div id="bloco-noticias"><h3>ÚLTIMAS NOTÍCIAS</h3><div id="bloco-itens"></div></div>
+<div id="ticker"><div id="ticker-label">ÚLTIMAS NOTÍCIAS</div><div id="ticker-texto">Carregando notícias...</div></div>
+<script>
+let itens=[],indice=0,versao=null,noticias=[],config={},contadorAnuncios=0;
+const palco=document.getElementById('palco');
+function relogio(){document.getElementById('relogio').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
+setInterval(relogio,1000);relogio();
+async function carregarConfig(){try{config=await(await fetch('/api/local/config')).json();
+document.getElementById('empresa').textContent=config.empresa_nome||'TV Indoor Ads';
+document.getElementById('cidade').textContent=config.cidade||'';
+if(config.orientacao==='vertical')document.body.classList.add('vertical');
+if(config.noticias&&config.noticias.mostrar_ticker===false)document.getElementById('ticker').style.display='none';}catch(e){}}
+async function carregarNoticias(){try{const d=await(await fetch('/api/local/noticias',{cache:'no-store'})).json();
+noticias=d.itens||[];config.portal_atual=d.portal||'';
+if(noticias.length){document.getElementById('ticker-texto').textContent=noticias.map(n=>n.titulo).join('   •   ');
+document.getElementById('bloco-itens').innerHTML=noticias.slice(0,3).map(n=>`<div class="item">${n.titulo}</div>`).join('');}}catch(e){}}
+async function carregarPlaylist(){try{const d=await(await fetch('/api/local/playlist',{cache:'no-store'})).json();
+if(d.versao!==versao&&d.itens.length){versao=d.versao;itens=d.itens;indice=0;contadorAnuncios=0;tocar();}}catch(e){}}
+function registrar(item){fetch('/api/local/exibicao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campanha_id:item.id,tipo:item.tipo})}).catch(()=>{});}
+function mostrarNoticias(){registrar({id:0,tipo:'noticias'});
+const qtd=(config.noticias&&config.noticias.quantidade_manchetes)||3;
+const dur=((config.noticias&&config.noticias.duracao_segundos)||20)*1000;
+const lista=noticias.slice(0,qtd);if(!lista.length){proximo(true);return;}
+palco.innerHTML=`<div class="noticias"><h1>Últimas Notícias</h1><div class="fonte">Fonte: ${(config.portal_atual||'').toUpperCase()}</div>${lista.map(n=>`<div class="manchete"><h2>${n.titulo}</h2><p>${n.resumo||''}</p></div>`).join('')}</div>`;
+clearTimeout(window._timer);window._timer=setTimeout(()=>proximo(true),dur);}
+function proximo(veioDeNoticia=false){const intervalo=(config.noticias&&config.noticias.intervalo_anuncios)||6;
+if(!veioDeNoticia&&noticias.length&&contadorAnuncios>=intervalo){contadorAnuncios=0;mostrarNoticias();return;}
+indice=(indice+1)%itens.length;tocar();}
+function tocar(){if(!itens.length)return;const item=itens[indice];registrar(item);contadorAnuncios++;
+const dur=(item.duracao||10)*1000;clearTimeout(window._timer);
+if(item.tipo==='video'){palco.innerHTML=`<video src="/media/${item.arquivo}" autoplay muted playsinline></video>`;
+const v=palco.querySelector('video');v.onended=()=>proximo();v.onerror=()=>{window._timer=setTimeout(()=>proximo(),2000)};
+window._timer=setTimeout(()=>proximo(),Math.max(dur,30000));}
+else if(item.tipo==='imagem'){palco.innerHTML=`<img src="/media/${item.arquivo}">`;window._timer=setTimeout(()=>proximo(),dur);}
+else{const a=new Date();palco.innerHTML=`<div class="clima"><div class="hora">${a.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</div><div class="data">${a.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})}</div></div>`;
+window._timer=setTimeout(()=>proximo(),dur);}}
+(async()=>{await carregarConfig();await carregarNoticias();await carregarPlaylist();})();
+setInterval(carregarPlaylist,60000);setInterval(carregarNoticias,300000);
+</script>
+</body>
+</html>
