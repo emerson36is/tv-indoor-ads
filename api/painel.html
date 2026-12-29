@@ -1,1 +1,43 @@
-<!-- Painel visual. Cole a versao completa desenvolvida nesta conversa. -->
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Painel TV Indoor Ads</title>
+<style>body{font-family:Arial;background:#0f172a;color:#e5e7eb;margin:0}header{background:#111827;padding:18px 28px;display:flex;justify-content:space-between;align-items:center}main{max-width:1100px;margin:auto;padding:24px}section{background:#1e293b;border-radius:12px;padding:20px;margin-bottom:20px}input,select,button{padding:10px;margin:4px;border-radius:8px;border:1px solid #475569}button{background:#dc2626;color:#fff;border:0;cursor:pointer;font-weight:bold}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #334155;text-align:left}.ok{color:#4ade80}.off{color:#f87171}pre{white-space:pre-wrap;background:#020617;padding:12px;border-radius:8px}</style></head>
+<body><header><h2>TV Indoor Ads</h2><div><input id="chave" type="password" placeholder="Chave admin"><button onclick="salvarChave()">Entrar</button></div></header>
+<main>
+<section><h3>Cadastrar TV</h3>
+<input id="tv_id" placeholder="tv-001-farmacia"><input id="tv_nome" placeholder="Nome"><input id="tv_local" placeholder="Local">
+<input id="empresa" placeholder="Empresa"><input id="cidade" placeholder="Cidade">
+<select id="orientacao"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select>
+<select id="rotacao"><option value="right">Girar direita</option><option value="left">Girar esquerda</option></select>
+<select id="portal"><option value="g1_alagoas">G1 Alagoas</option><option value="g1">G1 Brasil</option><option value="uol">UOL</option><option value="r7">R7</option><option value="gazetaweb">GazetaWeb</option></select>
+<label>Notícias a cada <input id="intervalo" type="number" value="6" style="width:60px"> anúncios</label>
+<button onclick="criarTV()">Cadastrar TV</button><pre id="tv_out"></pre><div id="tvs"></div></section>
+<section><h3>Anunciante</h3><input id="an_nome" placeholder="Nome"><input id="an_whats" placeholder="WhatsApp">
+<select id="an_plano"><option>rede</option><option>fundador</option><option>exclusivo</option></select>
+<button onclick="criarAnunciante()">Cadastrar</button><div id="anunciantes"></div></section>
+<section><h3>Campanha</h3><input id="camp_anunciante" type="number" placeholder="ID anunciante"><input id="camp_nome" placeholder="Nome campanha">
+<select id="camp_tipo"><option value="video">Vídeo</option><option value="imagem">Imagem</option></select>
+<input id="camp_duracao" type="number" value="15" style="width:70px">
+<label>Início <input id="camp_inicio" type="date"></label><label>Fim <input id="camp_fim" type="date"></label><br>
+<label>Arte horizontal <input id="camp_arquivo" type="file"></label><br>
+<label>Arte vertical (opcional) <input id="camp_arquivo_v" type="file"></label>
+<button onclick="criarCampanha()">Publicar campanha</button><div id="campanhas"></div></section>
+<section><h3>Relatório do mês</h3><input id="mes" type="month"><button onclick="relatorio()">Gerar</button><pre id="rel_out"></pre></section>
+</main><script>
+const $=id=>document.getElementById(id);
+function chave(){return localStorage.getItem('admin_key')||''}
+function salvarChave(){localStorage.setItem('admin_key',$('chave').value);carregar()}
+async function api(url,opt={}){opt.headers={...(opt.headers||{}),'X-Admin-Key':chave()};const r=await fetch(url,opt);if(!r.ok)throw new Error(await r.text());return r.json()}
+async function criarTV(){const d={id:$('tv_id').value,nome:$('tv_nome').value,local:$('tv_local').value,empresa_nome:$('empresa').value,cidade:$('cidade').value,orientacao:$('orientacao').value,rotacao:$('rotacao').value,noticias_portal:$('portal').value,noticias_intervalo:+$('intervalo').value};
+const r=await api('/api/admin/tvs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+$('tv_out').textContent='TV criada. Token (guarde, vai no config.json): '+r.token;carregar()}
+async function criarAnunciante(){await api('/api/admin/anunciantes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:$('an_nome').value,whatsapp:$('an_whats').value,plano:$('an_plano').value})});carregar()}
+async function criarCampanha(){const f=new FormData();f.append('anunciante_id',$('camp_anunciante').value);f.append('nome',$('camp_nome').value);f.append('tipo',$('camp_tipo').value);f.append('duracao',$('camp_duracao').value);f.append('inicio',$('camp_inicio').value);f.append('fim',$('camp_fim').value);f.append('arquivo',$('camp_arquivo').files[0]);if($('camp_arquivo_v').files[0])f.append('arquivo_vertical',$('camp_arquivo_v').files[0]);
+await api('/api/admin/campanhas',{method:'POST',body:f});alert('Campanha publicada');carregar()}
+async function apagar(id){await api('/api/admin/campanhas/'+id,{method:'DELETE'});carregar()}
+async function relatorio(){const r=await api('/api/admin/relatorio?mes='+$('mes').value);$('rel_out').textContent=r.linhas.map(l=>`${l.anunciante||'-'} | ${l.campanha||l.tipo} | ${l.tv||l.tv_id} | ${l.exibicoes} exibições`).join('\n')||'Sem exibições no mês'}
+async function carregar(){if(!chave())return;try{
+const tvs=await api('/api/admin/tvs');$('tvs').innerHTML='<table><tr><th>TV</th><th>Local</th><th>Orientação</th><th>Portal</th><th>Status</th></tr>'+tvs.map(t=>{const on=t.ultimo_heartbeat&&(Date.now()-new Date(t.ultimo_heartbeat)<900000);return `<tr><td>${t.nome}</td><td>${t.local}</td><td>${t.orientacao}</td><td>${t.noticias_portal}</td><td class="${on?'ok':'off'}">${on?'online':'offline'}</td></tr>`}).join('')+'</table>';
+const ans=await api('/api/admin/anunciantes');$('anunciantes').innerHTML=ans.map(a=>`#${a.id} ${a.nome} (${a.plano})`).join('<br>');
+const camps=await api('/api/admin/campanhas');$('campanhas').innerHTML='<table><tr><th>Campanha</th><th>Anunciante</th><th>Período</th><th>Vertical</th><th></th></tr>'+camps.map(c=>`<tr><td>${c.nome}</td><td>${c.anunciante||''}</td><td>${c.inicio} a ${c.fim}</td><td>${c.arquivo_vertical?'sim':'não'}</td><td>${c.ativa?`<button onclick="apagar(${c.id})">Desativar</button>`:''}</td></tr>`).join('')+'</table>';
+}catch(e){alert('Erro: '+e.message)}}
+carregar();
+</script></body></html>
