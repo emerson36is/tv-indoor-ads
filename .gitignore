@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.env
+dados.db
+api/dados.db
+api/midias/*
+!api/midias/.gitkeep
+player/media/*
+!player/media/.gitkeep
+player/config.json
+player/noticias.json
+player/exibicoes.jsonl
+*.log
